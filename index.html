@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Snake Game</title>
+<style>
+  body { margin:0; background:#0d1117; color:#eee; font-family:sans-serif; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  canvas { background:#111c2a; border:2px solid #3a4b63; margin-top:10px; }
+  .hud { text-align:center; }
+</style>
+</head>
+<body>
+<h2>ヘビゲーム（リンゴを食べよう）</h2>
+<div class="hud">←→↑↓:移動 / Space:一時停止 / R:リセット</div>
+<canvas id="c" width="480" height="480"></canvas>
+<div class="hud" id="msg"></div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const grid = 40;
+  const cells = 12; // 12x12
+
+  const msg = document.getElementById('msg');
+  const keys = {};
+  addEventListener('keydown', e => keys[e.code] = true);
+  addEventListener('keyup', e => keys[e.code] = false);
+
+  let snake, dir, apple, score, paused, over, speed, tick;
+  const revealed = new Set(); // "x,y" of cells already revealed
+
+  // 写真（オフスクリーン）を image.png から読み込み
+  const photo = document.createElement('canvas');
+  photo.width = W; photo.height = H;
+  const pctx = photo.getContext('2d');
+  let photoReady = false;
+  const img = new Image();
+  img.src = 'image.png';
+  img.onload = () => {
+    pctx.clearRect(0, 0, W, H);
+    pctx.drawImage(img, 0, 0, W, H);
+    photoReady = true;
+  };
+  img.onerror = () => {
+    // フォールバック: グラデーション
+    const grad = pctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#f1c40f');
+    grad.addColorStop(0.5, '#e67e22');
+    grad.addColorStop(1, '#e74c3c');
+    pctx.fillStyle = grad;
+    pctx.fillRect(0, 0, W, H);
+    photoReady = true;
+  };
+
+  function reset() {
+    snake = [{ x: 3, y: 6 }];
+    dir = { x: 1, y: 0 };
+    apple = spawnApple();
+    score = 0;
+    paused = false;
+    over = false;
+    speed = 8; // ticks per second
+    tick = 0;
+    revealed.clear();
+    // 初期位置をめくる
+    revealed.add(`${snake[0].x},${snake[0].y}`);
+    msg.textContent = 'リンゴを食べよう！';
+  }
+
+  function spawnApple() {
+    const candidates = [];
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        const key = `${x},${y}`;
+        if (revealed.has(key)) continue; // 既に出現したマスは除外
+        if (snake.some(s => s.x === x && s.y === y)) continue;
+        candidates.push({ x, y });
+      }
+    }
+    if (!candidates.length) return null;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  function update(dt) {
+    if (paused || over) return;
+    tick += dt;
+    const interval = 1000 / speed;
+    if (tick < interval) return;
+    tick = 0;
+
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    // 壁判定: はみ出したらゲームオーバー
+    if (head.x < 0 || head.x >= cells || head.y < 0 || head.y >= cells) {
+      over = true;
+      msg.textContent = `ゲームオーバー 壁に衝突 スコア:${score} (Rで再開)`;
+      return;
+    }
+
+    // self collision
+    if (snake.some(s => s.x === head.x && s.y === head.y)) {
+      over = true;
+      msg.textContent = `ゲームオーバー スコア:${score} (Rで再開)`;
+      return;
+    }
+
+    snake.unshift(head);
+    if (apple && head.x === apple.x && head.y === apple.y) {
+      score += 10;
+      revealed.add(`${head.x},${head.y}`);
+      apple = spawnApple();
+      if (!apple) {
+        over = true;
+        msg.textContent = `全マスめくり達成！ スコア:${score} (Rで再開)`;
+        return;
+      }
+      speed = Math.min(20, speed + 0.2); // slightly faster
+    } else {
+      snake.pop();
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // 写真を先に描く（ロード済みなら）
+    if (photoReady) ctx.drawImage(photo, 0, 0, W, H);
+    // 未開封マスを上から塗る
+    // 未開封マスは真っ黒で覆って写真を隠す
+    ctx.fillStyle = '#000';
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        const key = `${x},${y}`;
+        if (!revealed.has(key)) {
+          ctx.fillRect(x * grid, y * grid, grid, grid);
+        }
+      }
+    }
+    // grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= cells; i++) {
+      ctx.beginPath(); ctx.moveTo(i * grid, 0); ctx.lineTo(i * grid, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * grid); ctx.lineTo(W, i * grid); ctx.stroke();
+    }
+    // apple
+    if (apple) {
+      ctx.fillStyle = '#e74c3c';
+      ctx.beginPath();
+      ctx.arc(apple.x * grid + grid / 2, apple.y * grid + grid / 2, grid * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // snake
+    snake.forEach((s, idx) => {
+      ctx.fillStyle = idx === 0 ? '#2ecc71' : '#27ae60';
+      ctx.fillRect(s.x * grid + 2, s.y * grid + 2, grid - 4, grid - 4);
+    });
+    // HUD
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`Score: ${score}`, 10, 16);
+    ctx.fillText(`Speed: ${speed.toFixed(1)}`, 10, 32);
+    ctx.fillText(`開封: ${revealed.size} / ${cells * cells}`, 10, 48);
+    if (paused) ctx.fillText('一時停止中 (Space)', W / 2 - 60, H / 2);
+    if (over) ctx.fillText('ゲームオーバー (Rで再開)', W / 2 - 80, H / 2);
+  }
+
+  function loop(timestamp) {
+    if (keys.Space && !over) { paused = !paused; keys.Space = false; }
+    if (keys.KeyR) { reset(); keys.KeyR = false; }
+    // direction change (prevent 180 turn)
+    if (keys.ArrowUp && dir.y !== 1) { dir = { x: 0, y: -1 }; keys.ArrowUp = false; }
+    if (keys.ArrowDown && dir.y !== -1) { dir = { x: 0, y: 1 }; keys.ArrowDown = false; }
+    if (keys.ArrowLeft && dir.x !== 1) { dir = { x: -1, y: 0 }; keys.ArrowLeft = false; }
+    if (keys.ArrowRight && dir.x !== -1) { dir = { x: 1, y: 0 }; keys.ArrowRight = false; }
+
+    update(16); // fixed timestep-ish
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  reset();
+  loop(0);
+})();
+</script>
+</body>
+</html>
