@@ -27,8 +27,9 @@
   addEventListener('keydown', e => keys[e.code] = true);
   addEventListener('keyup', e => keys[e.code] = false);
 
-  let snake, dir, apple, score, paused, over, speed, tick;
+  let snake, dir, apple, score, paused, over, speed, tick, appleIndex;
   const revealed = new Set(); // "x,y" of cells already revealed
+  const applePath = buildSpiralPath(cells);
 
   // 写真（オフスクリーン）を image.png から読み込み
   const photo = document.createElement('canvas');
@@ -56,30 +57,54 @@
   function reset() {
     snake = [{ x: 3, y: 6 }];
     dir = { x: 1, y: 0 };
-    apple = spawnApple();
     score = 0;
     paused = false;
     over = false;
     speed = 8; // ticks per second
     tick = 0;
+    appleIndex = 0;
     revealed.clear();
-    // 初期位置をめくる
     revealed.add(`${snake[0].x},${snake[0].y}`);
+    placeNextApple();
     msg.textContent = 'リンゴを食べよう！';
   }
 
-  function spawnApple() {
-    const candidates = [];
-    for (let y = 0; y < cells; y++) {
-      for (let x = 0; x < cells; x++) {
-        const key = `${x},${y}`;
-        if (revealed.has(key)) continue; // 既に出現したマスは除外
-        if (snake.some(s => s.x === x && s.y === y)) continue;
-        candidates.push({ x, y });
+  function buildSpiralPath(n) {
+    const path = [];
+    let top = 0, bottom = n - 1, left = 0, right = n - 1;
+    while (left <= right && top <= bottom) {
+      for (let x = left; x <= right; x++) path.push({ x, y: top });
+      top++;
+      for (let y = top; y <= bottom; y++) path.push({ x: right, y });
+      right--;
+      if (top <= bottom) {
+        for (let x = right; x >= left; x--) path.push({ x, y: bottom });
+        bottom--;
+      }
+      if (left <= right) {
+        for (let y = bottom; y >= top; y--) path.push({ x: left, y });
+        left++;
       }
     }
-    if (!candidates.length) return null;
-    return candidates[Math.floor(Math.random() * candidates.length)];
+    return path;
+  }
+
+  function placeNextApple() {
+    apple = null;
+    while (appleIndex < applePath.length) {
+      const pos = applePath[appleIndex];
+      const key = `${pos.x},${pos.y}`;
+      if (revealed.has(key) || snake.some(s => s.x === pos.x && s.y === pos.y)) {
+        appleIndex++;
+        continue;
+      }
+      apple = pos;
+      break;
+    }
+    if (!apple) {
+      over = true;
+      msg.textContent = `全マスめくり達成！ スコア:${score} (Rで再開)`;
+    }
   }
 
   function update(dt) {
@@ -108,13 +133,10 @@
     if (apple && head.x === apple.x && head.y === apple.y) {
       score += 10;
       revealed.add(`${head.x},${head.y}`);
-      apple = spawnApple();
-      if (!apple) {
-        over = true;
-        msg.textContent = `全マスめくり達成！ スコア:${score} (Rで再開)`;
-        return;
-      }
-      speed = Math.min(20, speed + 0.2); // slightly faster
+      appleIndex++;
+      placeNextApple();
+      if (!apple) return;
+      speed = Math.min(20, speed + 0.0); // slightly faster
     } else {
       snake.pop();
     }
