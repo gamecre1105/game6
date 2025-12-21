@@ -146,9 +146,9 @@
     const r = Math.random();
     const type = r < 1 / 100
       ? 'blue'
-      : r < 1 / 100 + 1 / 7
+      : r < 1 / 100 + 1 / 5
       ? 'orange'
-      : 'red'; // 1% blue, 1/7 orange, otherwise red
+      : 'red'; // 1% blue, 1/5 orange, otherwise red
     return { ...pos, type };
   }
 
