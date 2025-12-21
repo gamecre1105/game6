@@ -30,7 +30,8 @@
   window.addEventListener('load', () => canvas.focus());
   canvas.addEventListener('pointerdown', () => canvas.focus());
 
-  let snake, dir, apple, score, paused, over, speed, tick, lastTs;
+  const HIGH_SCORE_KEY = 'snake_high_score';
+  let snake, dir, apple, score, paused, over, speed, tick, lastTs, highScore;
   const revealed = new Set(); // "x,y" of cells already revealed
 
   // オフスクリーン: 背景、グリッド、マスク（未開封マス）
@@ -89,6 +90,24 @@
     maskctx.clearRect(x * grid, y * grid, grid, grid);
   }
 
+  function loadHighScore() {
+    try {
+      const v = localStorage.getItem(HIGH_SCORE_KEY);
+      const n = v ? Number(v) : 0;
+      highScore = Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      highScore = 0;
+    }
+  }
+
+  function saveHighScore() {
+    try {
+      localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+    } catch {
+      // ignore storage errors (private mode, etc.)
+    }
+  }
+
   function reset() {
     snake = [{ x: 3, y: 6 }];
     dir = { x: 1, y: 0 };
@@ -125,7 +144,11 @@
     const pool = pickBottom ? bottom : top;
     const pos = pool[Math.floor(Math.random() * pool.length)];
     const r = Math.random();
-    const type = r < 0.01 ? 'blue' : r < 0.11 ? 'orange' : 'red'; // 1% blue, 10% orange, otherwise red
+    const type = r < 1 / 100
+      ? 'blue'
+      : r < 1 / 100 + 1 / 7
+      ? 'orange'
+      : 'red'; // 1% blue, 1/7 orange, otherwise red
     return { ...pos, type };
   }
 
@@ -154,6 +177,10 @@
     snake.unshift(head);
     if (apple && head.x === apple.x && head.y === apple.y) {
       score += 10;
+      if (score > highScore) {
+        highScore = score;
+        saveHighScore();
+      }
       revealed.add(`${head.x},${head.y}`);
       clearMaskCell(head.x, head.y);
       if (apple.type === 'orange') {
@@ -206,6 +233,7 @@
     ctx.fillText(`Score: ${score}`, 10, 16);
     ctx.fillText(`Speed: ${speed.toFixed(1)}`, 10, 32);
     ctx.fillText(`開封: ${revealed.size} / ${cells * cells}`, 10, 48);
+    ctx.fillText(`Best: ${highScore}`, 10, 64);
     if (paused) ctx.fillText('一時停止中 (Space)', W / 2 - 60, H / 2);
     if (over) ctx.fillText('ゲームオーバー (Rで再開)', W / 2 - 80, H / 2);
   }
@@ -223,6 +251,7 @@
     requestAnimationFrame(loop);
   }
 
+  loadHighScore();
   reset();
   loop(0);
 })();
